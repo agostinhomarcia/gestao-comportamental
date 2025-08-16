@@ -1,0 +1,184 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Modelo de Empresa (Multi-tenant)
+model Company {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  logo        String?
+  primaryColor String  @default("#3B82F6")
+  secondaryColor String @default("#1E40AF")
+  apiKey      String   @unique @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relacionamentos
+  users       User[]
+  questionnaires Questionnaire[]
+  plans       Plan[]
+  subscriptions Subscription[]
+
+  @@map("companies")
+}
+
+// Modelo de Usuário
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  password  String
+  role      UserRole @default(COLLABORATOR)
+  avatar    String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relacionamentos
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
+  responses Response[]
+  questionnaires Questionnaire[] // Para gestores que criam questionários
+
+  @@map("users")
+}
+
+// Modelo de Questionário
+model Questionnaire {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  isActive    Boolean  @default(true)
+  frequency   Frequency @default(WEEKLY)
+  nextSendDate DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relacionamentos
+  companyId   String
+  company     Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
+  createdById String
+  createdBy   User @relation(fields: [createdById], references: [id])
+  
+  questions   Question[]
+  responses   Response[]
+
+  @@map("questionnaires")
+}
+
+// Modelo de Pergunta
+model Question {
+  id              String       @id @default(cuid())
+  text            String
+  type            QuestionType @default(TEXT)
+  options         String[]     // Para perguntas de múltipla escolha
+  isRequired      Boolean      @default(true)
+  order           Int
+  createdAt       DateTime     @default(now())
+
+  // Relacionamentos
+  questionnaireId String
+  questionnaire   Questionnaire @relation(fields: [questionnaireId], references: [id], onDelete: Cascade)
+  
+  responses       Response[]
+
+  @@map("questions")
+}
+
+// Modelo de Resposta
+model Response {
+  id        String   @id @default(cuid())
+  answer    String
+  createdAt DateTime @default(now())
+
+  // Relacionamentos
+  userId         String
+  user           User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  questionId     String
+  question       Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  
+  questionnaireId String
+  questionnaire   Questionnaire @relation(fields: [questionnaireId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, questionId, questionnaireId])
+  @@map("responses")
+}
+
+// Modelo de Plano
+model Plan {
+  id          String   @id @default(cuid())
+  name        String
+  description String
+  price       Float
+  maxUsers    Int
+  features    String[]
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  // Relacionamentos
+  companyId   String
+  company     Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
+  subscriptions Subscription[]
+
+  @@map("plans")
+}
+
+// Modelo de Assinatura
+model Subscription {
+  id        String   @id @default(cuid())
+  status    SubscriptionStatus @default(ACTIVE)
+  startDate DateTime @default(now())
+  endDate   DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relacionamentos
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
+  planId    String
+  plan      Plan @relation(fields: [planId], references: [id])
+
+  @@map("subscriptions")
+}
+
+// Enums
+enum UserRole {
+  ADMIN
+  MANAGER
+  COLLABORATOR
+}
+
+enum QuestionType {
+  TEXT
+  MULTIPLE_CHOICE
+  SCALE
+  BOOLEAN
+}
+
+enum Frequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+  CUSTOM
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  INACTIVE
+  CANCELLED
+  EXPIRED
+}
